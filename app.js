@@ -307,20 +307,17 @@ function rRecommend() {
     return { p, hit, score };
   }).filter((x) => !hasProfile || x.hit.length).sort((a, b) => b.score - a.score || String(b.p.date).localeCompare(String(a.p.date))).slice(0, 6);
   const topW = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([t]) => t);
-  const now = new Date().toISOString().slice(0, 10);
-  const events = DATA.reports.flatMap((r) => r.events.map((e) => ({ ...e, r })));
   const latestFusion = DATA.reports.find((r) => r.fusion.length);
   const el = $("#tab-recommend");
   el.innerHTML = `${latestFusion ? `<div class="panel"><h2>최근 융합 연구 제안</h2><div class="quote">${esc(latestFusion.fusion[0])}</div>
       <div class="muted small">${esc(reportName(latestFusion))} · 이전 제안은 ‘아이디어 노트’에 모여 있습니다.</div></div>` : ""}
-    <div class="panel"><h2>학회·행사</h2>${events.length ? events.map((e) => `<div class="reco"><strong>${esc(e.text)}</strong><div class="small">${esc(e.detail)}</div>
-      <div class="why">소개: ${esc(reportName(e.r))}${safeUrl(e.url) ? ` · <a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">공식 페이지</a>` : ""}</div></div>`).join("") : `<p class="muted">리포트에 소개된 행사가 아직 없습니다.</p>`}
-      <p class="muted small">일정과 마감은 소개 당시 공식 페이지 기준입니다(오늘 ${now}). 참석 전 공식 페이지를 다시 확인해 주세요.</p></div>
+    ${eventsPanel()}
     <div class="panel"><h2>더 찾아볼 주제</h2><p class="muted small" style="margin-top:0">리포트의 핵심 주제 가운데 아직 적게 다뤄진 영역입니다.</p>${gapList(false)}</div>
     <div class="panel"><h2>맞춤 추천: 다음에 읽을 논문</h2>
       <p class="muted small" style="margin-top:0">${hasProfile ? `관심 표시한 논문의 주제(${esc(topW.join(", "))})를 기준으로, 아직 읽지 않은 논문을 골랐습니다.` : "아직 관심 표시한 논문이 없어 최근에 요약된 논문부터 보여 드립니다. 논문 카드의 ‘☆ 관심 표시’를 누르면 그 주제에 맞춰 추천이 바뀝니다."}</p>
       ${cands.map((x) => `${x.hit.length ? `<div class="why">관심 주제 일치: ${esc(x.hit.join(", "))}</div>` : ""}${paperCard(x.p, { showReport: true })}`).join("") || `<div class="empty">추천할 새 논문이 없습니다. 모두 읽으셨어요.</div>`}
     </div>`;
+  bindEvents();
 }
 
 /* ---------------- 아이디어 노트 ---------------- */
@@ -343,3 +340,110 @@ function rIdeas() {
   $("#xnotes").addEventListener("click", () => download("아이디어노트.txt",
     items.map((x) => `[${x.kind}] ${reportName(x.r)}\n${x.t}\n${st.notes[x.id] ? "내 메모: " + st.notes[x.id] + "\n" : ""}`).join("\n"), "text/plain"));
 }
+
+/* ---------------- 학회·행사 ---------------- */
+// 상태는 오늘 날짜로 계산한다. 끝난 행사는 숨긴다.
+ui.ev = { st: "all", kind: "all", sort: "status" };
+const todayStr = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const dday = (d) => Math.round((Date.parse(d) - Date.parse(todayStr())) / 86400000);
+const ddLabel = (d) => { const n = dday(d); return n === 0 ? "D-day" : n > 0 ? `D-${n}` : `D+${-n}`; };
+const EV_ST = {
+  live: { label: "행사 중", rank: 0 }, cfp: { label: "발표 신청 중", rank: 1 },
+  closed: { label: "신청 마감", rank: 2 }, pre: { label: "행사 전", rank: 3 }, tba: { label: "일정 미발표", rank: 4 },
+};
+function evStatus(e) {
+  const t = todayStr();
+  if (!e.start) return "tba";
+  if ((e.end || e.start) < t) return "ended";
+  if (e.start <= t) return "live";
+  if (e.abstract_deadline && e.abstract_deadline >= t) return "cfp";
+  if (e.abstract_deadline) return "closed";
+  return "pre";
+}
+function evReg(e) {
+  const t = todayStr();
+  const ro = e.registration_open;
+  if (ro && ro !== "open" && ro > t) return { label: `등록 시작 ${ro}`, cls: "" };
+  const eb = e.early_bird && e.early_bird >= t ? e.early_bird : null;
+  const rd = e.registration_deadline && e.registration_deadline >= t ? e.registration_deadline : null;
+  if (eb) return { label: `조기 등록 ${ddLabel(eb)}`, cls: "on" };
+  if (rd) return { label: `등록 마감 ${ddLabel(rd)}`, cls: "on" };
+  if (ro) return { label: "등록 중", cls: "on" };
+  return null;
+}
+function nextDue(e) {
+  const t = todayStr();
+  return [e.abstract_deadline, e.early_bird, e.registration_deadline].filter((d) => d && d >= t).sort()[0] || null;
+}
+function dateBlock(e) {
+  if (!e.start) return `<div class="ev-date tba"><div class="m">일정</div><div class="d">미발표</div></div>`;
+  const [y1, m1, d1] = e.start.split("-").map(Number), [, m2, d2] = (e.end || e.start).split("-").map(Number);
+  const d = m1 === m2 ? (d1 === d2 ? `${d1}일` : `${d1}–${d2}일`) : `${m1}.${d1}–${m2}.${d2}`;
+  const st = evStatus(e);
+  return `<div class="ev-date"><div class="m">${y1}년 ${m1}월</div><div class="d">${d}</div><div class="dd">${st === "live" ? "진행 중" : ddLabel(e.start)}</div></div>`;
+}
+function timeline(e) {
+  const t = todayStr();
+  const steps = [
+    ["발표 신청 마감", e.abstract_deadline, e.abstract_note],
+    ["조기 등록 마감", e.early_bird], ["등록 마감", e.registration_deadline],
+    ["행사", e.start ? (e.end && e.end !== e.start ? `${e.start} ~ ${e.end}` : e.start) : null],
+  ].filter((x) => x[1]);
+  if (!steps.length) return "";
+  const nextIdx = steps.findIndex((x) => x[1].slice(-10) >= t);
+  return `<ol class="ev-tl">${steps.map(([k, d, note], i) => {
+    const past = (d.slice(-10)) < t;
+    return `<li class="${past ? "past" : ""} ${i === nextIdx ? "next" : ""}" ${note ? `data-tip="${esc(note)}"` : ""}><span class="k">${k}</span><span class="v">${esc(d)}</span>${past ? `<span class="s">지남</span>` : i === nextIdx && k !== "행사" ? `<span class="s">${ddLabel(d.slice(0, 10))}</span>` : ""}</li>`;
+  }).join("")}</ol>`;
+}
+function eventCard(e) {
+  const st = evStatus(e), reg = evReg(e);
+  const place = [e.venue, e.city, e.country].filter(Boolean).join(", ");
+  const due = st === "cfp" ? ` · ${ddLabel(e.abstract_deadline)}` : "";
+  const facts = [["장소", place || "확인하지 못함"], ["형식", e.format || "공지 없음"], e.theme && ["주제", e.theme], ["주관", e.org]].filter(Boolean);
+  return `<article class="ev">
+    ${dateBlock(e)}
+    <div class="ev-body">
+      <div class="ev-top"><span class="st st-${st}">${EV_ST[st].label}${due}</span>
+        ${reg && st !== "live" ? `<span class="chip ${reg.cls}">${esc(reg.label)}</span>` : ""}
+        <span class="chip">${e.kind === "nursing" ? "간호 학회" : "관련 학제"}</span>
+        ${(e.topics || []).map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</div>
+      <div class="ev-name">${esc(e.short || e.name)}</div>
+      <div class="ev-en">${esc(e.name)}</div>
+      <dl class="ev-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+      ${timeline(e)}
+      ${e.note ? `<div class="ev-note">${esc(e.note)}</div>` : ""}
+      <div class="ev-foot">${safeUrl(e.url) ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">공식 페이지 →</a>` : ""}<span class="muted"> 공식 페이지 확인일 ${esc(e.checked || "")}</span></div>
+    </div></article>`;
+}
+function eventsPanel() {
+  const all = (DATA.events || []).map((e) => ({ e, st: evStatus(e) }));
+  const live = all.filter((x) => x.st !== "ended");
+  const ended = all.length - live.length;
+  const f = ui.ev;
+  const cnt = (k) => live.filter((x) => x.st === k && (f.kind === "all" || x.e.kind === f.kind)).length;
+  let list = live.filter((x) => (f.st === "all" || x.st === f.st) && (f.kind === "all" || x.e.kind === f.kind));
+  const byStart = (a, b) => String(a.e.start || "9999").localeCompare(String(b.e.start || "9999"));
+  if (f.sort === "date") list.sort(byStart);
+  else if (f.sort === "due") list.sort((a, b) => String(nextDue(a.e) || "9999").localeCompare(String(nextDue(b.e) || "9999")) || byStart(a, b));
+  else list.sort((a, b) => EV_ST[a.st].rank - EV_ST[b.st].rank || (a.st === "cfp" ? a.e.abstract_deadline.localeCompare(b.e.abstract_deadline) : byStart(a, b)));
+  const un = DATA.events_unconfirmed || [];
+  return `<div class="panel" id="evPanel"><h2>학회·행사</h2>
+    <p class="muted small" style="margin-top:0">리포트 주제(여성 대상 폭력·트라우마·정신건강 간호)와 관련된 학회입니다. 상태는 오늘(${todayStr()}) 기준으로 자동 계산되며, 끝난 행사는 목록에서 사라집니다.</p>
+    <div class="toolbar">
+      <div class="seg">${["all", "live", "cfp", "closed", "pre", "tba"].filter((k) => k === "all" || cnt(k)).map((k) => `<button data-evst="${k}" class="${f.st === k ? "on" : ""}">${k === "all" ? "전체" : EV_ST[k].label} ${k === "all" ? live.filter((x) => f.kind === "all" || x.e.kind === f.kind).length : cnt(k)}</button>`).join("")}</div>
+      <div class="seg">${[["all", "모든 학회"], ["nursing", "간호 학회"], ["related", "관련 학제"]].map(([k, n]) => `<button data-evkind="${k}" class="${f.kind === k ? "on" : ""}">${n}</button>`).join("")}</div>
+      <select id="evSort" aria-label="정렬">${[["status", "상태순"], ["due", "마감 임박순"], ["date", "개최일순"]].map(([k, n]) => `<option value="${k}" ${f.sort === k ? "selected" : ""}>${n}</option>`).join("")}</select>
+    </div>
+    ${list.map((x) => eventCard(x.e)).join("") || `<div class="empty">조건에 맞는 행사가 없습니다.</div>`}
+    ${un.length ? `<details class="raw"><summary>일정을 아직 확인하지 못한 학회 ${un.length}곳</summary><ul>${un.map((u) => `<li>${safeUrl(u.url) ? `<a href="${esc(u.url)}" target="_blank" rel="noopener noreferrer">${esc(u.name)}</a>` : esc(u.name)} <span class="muted small">${esc(u.reason)}</span></li>`).join("")}</ul></details>` : ""}
+    <p class="muted small">${ended ? `종료된 행사 ${ended}건은 숨겼습니다. ` : ""}일정과 마감은 확인일 기준 공식 페이지 내용입니다. 신청·참석 전에 공식 페이지를 다시 확인해 주세요.</p>
+  </div>`;
+}
+function bindEvents() {
+  const el = $("#evPanel"); if (!el) return;
+  el.querySelectorAll("[data-evst]").forEach((b) => b.addEventListener("click", () => { ui.ev.st = b.dataset.evst; rerenderEvents(); }));
+  el.querySelectorAll("[data-evkind]").forEach((b) => b.addEventListener("click", () => { ui.ev.kind = b.dataset.evkind; ui.ev.st = "all"; rerenderEvents(); }));
+  $("#evSort").addEventListener("change", (e) => { ui.ev.sort = e.target.value; rerenderEvents(); });
+}
+function rerenderEvents() { $("#evPanel").outerHTML = eventsPanel(); bindEvents(); }
