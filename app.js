@@ -311,16 +311,16 @@ function rRecommend() {
   const events = DATA.reports.flatMap((r) => r.events.map((e) => ({ ...e, r })));
   const latestFusion = DATA.reports.find((r) => r.fusion.length);
   const el = $("#tab-recommend");
-  el.innerHTML = `<div class="panel"><h2>맞춤 추천: 다음에 읽을 논문</h2>
-      <p class="muted small" style="margin-top:0">${hasProfile ? `관심 표시한 논문의 주제(${esc(topW.join(", "))})를 기준으로, 아직 읽지 않은 논문을 골랐습니다.` : "아직 관심 표시한 논문이 없어 최근에 요약된 논문부터 보여 드립니다. 논문 카드의 ‘☆ 관심 표시’를 누르면 그 주제에 맞춰 추천이 바뀝니다."}</p>
-      ${cands.map((x) => `${x.hit.length ? `<div class="why">관심 주제 일치: ${esc(x.hit.join(", "))}</div>` : ""}${paperCard(x.p, { showReport: true })}`).join("") || `<div class="empty">추천할 새 논문이 없습니다. 모두 읽으셨어요.</div>`}
-    </div>
-    <div class="panel"><h2>더 찾아볼 주제</h2><p class="muted small" style="margin-top:0">리포트의 핵심 주제 가운데 아직 적게 다뤄진 영역입니다.</p>${gapList(false)}</div>
+  el.innerHTML = `${latestFusion ? `<div class="panel"><h2>최근 융합 연구 제안</h2><div class="quote">${esc(latestFusion.fusion[0])}</div>
+      <div class="muted small">${esc(reportName(latestFusion))} · 이전 제안은 ‘아이디어 노트’에 모여 있습니다.</div></div>` : ""}
     <div class="panel"><h2>학회·행사</h2>${events.length ? events.map((e) => `<div class="reco"><strong>${esc(e.text)}</strong><div class="small">${esc(e.detail)}</div>
       <div class="why">소개: ${esc(reportName(e.r))}${safeUrl(e.url) ? ` · <a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">공식 페이지</a>` : ""}</div></div>`).join("") : `<p class="muted">리포트에 소개된 행사가 아직 없습니다.</p>`}
       <p class="muted small">일정과 마감은 소개 당시 공식 페이지 기준입니다(오늘 ${now}). 참석 전 공식 페이지를 다시 확인해 주세요.</p></div>
-    ${latestFusion ? `<div class="panel"><h2>최근 융합 연구 제안</h2><div class="quote">${esc(latestFusion.fusion[0])}</div>
-      <div class="muted small">${esc(reportName(latestFusion))} · 이전 제안은 ‘아이디어 노트’에 모여 있습니다.</div></div>` : ""}`;
+    <div class="panel"><h2>더 찾아볼 주제</h2><p class="muted small" style="margin-top:0">리포트의 핵심 주제 가운데 아직 적게 다뤄진 영역입니다.</p>${gapList(false)}</div>
+    <div class="panel"><h2>맞춤 추천: 다음에 읽을 논문</h2>
+      <p class="muted small" style="margin-top:0">${hasProfile ? `관심 표시한 논문의 주제(${esc(topW.join(", "))})를 기준으로, 아직 읽지 않은 논문을 골랐습니다.` : "아직 관심 표시한 논문이 없어 최근에 요약된 논문부터 보여 드립니다. 논문 카드의 ‘☆ 관심 표시’를 누르면 그 주제에 맞춰 추천이 바뀝니다."}</p>
+      ${cands.map((x) => `${x.hit.length ? `<div class="why">관심 주제 일치: ${esc(x.hit.join(", "))}</div>` : ""}${paperCard(x.p, { showReport: true })}`).join("") || `<div class="empty">추천할 새 논문이 없습니다. 모두 읽으셨어요.</div>`}
+    </div>`;
 }
 
 /* ---------------- 아이디어 노트 ---------------- */
