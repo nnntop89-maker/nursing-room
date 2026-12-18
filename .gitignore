@@ -1,0 +1,3 @@
+# 평문 데이터는 절대 올리지 않는다
+*.plain.json
+plain*.json

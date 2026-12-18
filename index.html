@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Nursing Room</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="lock" class="lock">
+  <form id="lockForm" class="lock-card" autocomplete="off">
+    <div class="lock-mark" aria-hidden="true">NR</div>
+    <h1>Nursing Room</h1>
+    <p class="muted">비밀번호를 입력하면 열립니다.</p>
+    <input id="pw" type="password" placeholder="비밀번호" aria-label="비밀번호" required autofocus>
+    <label class="check"><input id="remember" type="checkbox"> 이 기기에서 기억하기</label>
+    <button type="submit" id="unlockBtn">열기</button>
+    <p id="lockMsg" class="lock-msg" role="alert"></p>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand">
+      <strong>연구 리포트 보관함</strong>
+      <span id="updated" class="muted small"></span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="reports" aria-selected="true">리포트</button>
+      <button role="tab" data-tab="library">논문 라이브러리</button>
+      <button role="tab" data-tab="analysis">분석</button>
+      <button role="tab" data-tab="recommend">추천</button>
+      <button role="tab" data-tab="ideas">아이디어 노트</button>
+    </nav>
+    <button id="lockBtn" class="ghost small" title="잠그기">잠그기</button>
+  </header>
+  <main>
+    <section id="tab-reports" class="tab"></section>
+    <section id="tab-library" class="tab" hidden></section>
+    <section id="tab-analysis" class="tab" hidden></section>
+    <section id="tab-recommend" class="tab" hidden></section>
+    <section id="tab-ideas" class="tab" hidden></section>
+  </main>
+</div>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
